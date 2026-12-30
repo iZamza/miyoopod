@@ -146,8 +146,10 @@ func (app *MiyooPod) RunUI() {
 		if !app.Running {
 			break
 		}
+		app.sleeve.mu.Lock()
 		pixels := (*C.uchar)(unsafe.Pointer(&app.FB.Pix[0]))
 		C.refreshScreenPtr(pixels)
+		app.sleeve.mu.Unlock()
 	}
 }
 
@@ -322,6 +324,7 @@ func main() {
 
 		app.pollSeek()
 		app.pollMarquee()
+		app.drawSleeve(time.Now(), false)
 
 		// Handle track end deferred from playback poller (avoids racing on Queue/Playing)
 		if app.TrackEndPending {
@@ -525,6 +528,8 @@ func (app *MiyooPod) handleNowPlayingKey(key Key) {
 		// Toggle play/pause
 		app.togglePlayPause()
 		app.drawCurrentScreen()
+	case Y:
+		app.toggleSleeve()
 	case X:
 		// Cycle repeat mode
 		app.cycleRepeat()
@@ -547,6 +552,7 @@ func (app *MiyooPod) drawCurrentScreen() {
 	case ScreenNowPlaying:
 		// Status bar is included in the NowPlayingBG cache, skip drawing it separately
 		app.drawNowPlayingScreen()
+		app.drawSleeve(time.Now(), true)
 	case ScreenQueue:
 		app.drawQueueScreen()
 		app.drawStatusBar()
