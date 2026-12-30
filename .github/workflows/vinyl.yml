@@ -1,0 +1,64 @@
+name: Vinyl Sleeve for Miyoo Mini
+on:
+  push:
+    branches: [feat/vinyl-sleeve]
+    paths: ['src/**', '.github/workflows/vinyl.yml', 'go.*']
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Test the renderer on the host
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-mixer-dev
+          go run scripts/build-inject.go
+          go mod download
+          go mod verify
+          CGO_CFLAGS="-I/usr/include/SDL2" go test -vet=off -v src/*.go
+      - name: Cross-compile with the older ARM C runtime and bundled SDL libraries
+        run: |
+          set -eu
+          mkdir -p build
+          unzip -q releases/MiyooPod.zip 'MiyooPod/libs/*' -d build
+          ls -l build/MiyooPod/libs
+          cp /usr/include/SDL2/SDL_mixer.h build/
+          docker run --rm -i -v "$PWD:/src" -w /src -v "$(go env GOROOT):/go:ro" \
+            -v "$(go env GOMODCACHE):/modules:ro" -e GOMODCACHE=/modules -e GOPROXY=off \
+            debian:bullseye bash -eu <<'BUILD'
+          dpkg --add-architecture armhf
+          apt-get update -qq
+          apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
+          cd build
+          apt-get download libsdl2-dev:armhf
+          dpkg-deb -x libsdl2-dev*.deb sysroot
+          for lib in SDL2 SDL2_mixer; do
+            file=$(find MiyooPod/libs -name "lib$lib*.so*" -size +10k | grep -E "/lib$lib[.-]" | head -1)
+            test -n "$file"
+            ln -s "$file" "lib$lib.so"
+          done
+          cd ..
+          export CGO_CFLAGS="-I/src/build -I/src/build/sysroot/usr/include/SDL2 -I/src/build/sysroot/usr/include/arm-linux-gnueabihf"
+          export CGO_LDFLAGS="-L/src/build -Wl,-rpath-link,/src/build/MiyooPod/libs"
+          export GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=arm-linux-gnueabihf-gcc
+          /go/bin/go build -trimpath -ldflags="-s -w" -o build/MiyooPod-arm src/*.go
+          arm-linux-gnueabihf-readelf -h -d -V build/MiyooPod-arm | grep -E 'Machine:|Flags:|NEEDED|Name: GLIBC'
+          BUILD
+          mkdir -p out/App/MiyooPod
+          cp build/MiyooPod-arm out/App/MiyooPod/MiyooPod
+          sha256sum out/App/MiyooPod/MiyooPod
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiyooPod-Vinyl-Sleeve
+          path: out/
+          if-no-files-found: error
