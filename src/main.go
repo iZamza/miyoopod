@@ -82,6 +82,8 @@ func (app *MiyooPod) Init() {
 	app.RedrawChan = make(chan struct{}, 1)
 
 	// Power management defaults
+	app.LastKey = NONE
+	app.saver.configure("", 30)
 	app.AutoLockMinutes = 3 // Auto-lock after 3 minutes of inactivity
 	app.UpdateNotifications = true // Default: show update prompts
 	app.LastActivityTime = time.Now()
@@ -149,7 +151,11 @@ func (app *MiyooPod) RunUI() {
 			break
 		}
 		app.sleeve.mu.Lock()
-		pixels := (*C.uchar)(unsafe.Pointer(&app.FB.Pix[0]))
+		frame := app.FB
+		if app.saver.visible && !app.Locked && !app.OverlayVisible && !app.PowerExitWarning && !app.ShowingUpdatePrompt {
+			frame = app.saver.frame
+		}
+		pixels := (*C.uchar)(unsafe.Pointer(&frame.Pix[0]))
 		C.refreshScreenPtr(pixels)
 		app.sleeve.mu.Unlock()
 	}
@@ -325,8 +331,10 @@ func main() {
 		}
 
 		app.pollSeek()
-		app.pollMarquee()
-		app.drawSleeve(time.Now(), false)
+		if !app.saver.visible {
+			app.pollMarquee()
+			app.drawSleeve(time.Now(), false)
+		}
 
 		// Handle track end deferred from playback poller (avoids racing on Queue/Playing)
 		if app.TrackEndPending {
@@ -340,6 +348,8 @@ func main() {
 			app.drawCurrentScreen()
 		default:
 		}
+
+		app.pollScreenSaver(time.Now())
 
 		// Adaptive sleep: reduce CPU wakeups when user is idle or screen is locked.
 		// - Locked: 200ms (only need to detect unlock key presses)
@@ -410,6 +420,12 @@ func (app *MiyooPod) handleKeyRelease(key Key) {
 func (app *MiyooPod) handleKey(key Key) {
 	// Update last activity time for any key press
 	app.LastActivityTime = time.Now()
+
+	// Consume the wake key, including any armed D-pad repeat.
+	if app.dismissScreenSaver() {
+		app.LastKey = NONE
+		return
+	}
 
 	// Track SELECT hold state
 	if key == SELECT {
