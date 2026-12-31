@@ -1,8 +1,10 @@
 package main
 
 /*
-#cgo CFLAGS: -I/root/include/SDL2 -O2 -w -D_GNU_SOURCE=1 -D_REENTRANT
-#cgo LDFLAGS: -L/root/lib -Wl,-rpath-link,/root/lib -Wl,-rpath,'$ORIGIN' -Wl,--unresolved-symbols=ignore-in-shared-libs -lSDL2 -lSDL2_mixer -lpthread
+#cgo linux,arm CFLAGS: -I/root/include/SDL2
+#cgo CFLAGS: -O2 -w -D_GNU_SOURCE=1 -D_REENTRANT
+#cgo linux,arm LDFLAGS: -L/root/lib -Wl,-rpath-link,/root/lib
+#cgo LDFLAGS: -Wl,-rpath,'$ORIGIN' -Wl,--unresolved-symbols=ignore-in-shared-libs -lSDL2 -lSDL2_mixer -lpthread
 #include <stdlib.h>
 #include "main.c"
 #include "audio.c"
