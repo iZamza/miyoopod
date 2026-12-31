@@ -92,7 +92,8 @@ func TestSaverScenes(t *testing.T) {
 		count = 60
 	}
 	var previous []byte
-	for n, scene := range []string{driveScene, cabinScene} {
+	for n, entry := range saverScenes {
+		scene := entry.name
 		app.saver.configure(scene, 30)
 		app.dismissScreenSaver()
 		for i := 0; i < count; i++ {
@@ -121,5 +122,65 @@ func TestSaverScenes(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestSaverCycleAndRandomOrder(t *testing.T) {
+	var s screenSaver
+	s.configure("", 60)
+	for _, want := range []string{driveScene, cabinScene, lakeScene, oderScene, randomMode, ""} {
+		s.cycleScene()
+		if s.scene != want || s.delay != 60 {
+			t.Fatalf("expected %q and 60 seconds, got %q and %d", want, s.scene, s.delay)
+		}
+	}
+	s.configure(randomMode, 15)
+	prev := -1
+	for round := 0; round < 40; round++ {
+		seen := map[int]bool{}
+		for i := range saverScenes {
+			track := &Track{Path: fmt.Sprintf("/%d/%d.mp3", round, i)}
+			s.selectScene(track)
+			if seen[s.current] || prev == s.current || s.scene != randomMode {
+				t.Fatal("duplicate scene or lost Random preference")
+			}
+			seen[s.current], prev = true, s.current
+			s.selectScene(nil)
+			s.selectScene(&Track{Path: track.Path})
+			if s.current != prev || len(s.order) != len(saverScenes)-i-1 {
+				t.Fatal("reloading the same file consumed another scene")
+			}
+		}
+	}
+}
+
+func TestRandomDuringPlayback(t *testing.T) {
+	app := createApp()
+	app.LastKey = NONE
+	app.FontTitle, app.FontArtist, app.FontTime = basicfont.Face7x13, basicfont.Face7x13, basicfont.Face7x13
+	app.saver.configure(randomMode, 30)
+	app.Playing = &NowPlaying{Track: &Track{Path: "a.mp3"}, State: StatePlaying}
+	now := time.Unix(100, 0)
+	app.LastActivityTime = now.Add(-time.Minute)
+	app.pollScreenSaver(now)
+	first := app.saver.current
+	app.Playing.State = StatePaused
+	app.pollScreenSaver(now.Add(time.Second))
+	app.Playing.State = StatePlaying
+	app.pollScreenSaver(now.Add(2 * time.Second))
+	if !app.saver.visible || app.saver.current != first {
+		t.Fatal("resuming the same track changed the scene")
+	}
+	now = now.Add(3 * time.Second)
+	app.LastActivityTime = now
+	app.Playing.Track = &Track{Path: "b.mp3"}
+	app.pollScreenSaver(now)
+	if !app.saver.visible || app.saver.current == first || app.saver.lastTrack != app.Playing.Track ||
+		app.saver.started != now {
+		t.Fatal("scene and footer must change together without waiting for idle")
+	}
+	app.handleKey(B)
+	if app.saver.visible {
+		t.Fatal("back should still dismiss Random")
 	}
 }
