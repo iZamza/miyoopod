@@ -14,7 +14,7 @@ import (
 const (
 	sleeveX    = COVER_CENTER_X + COVER_CENTER_SIZE/2
 	sleeveEdge = COVER_CENTER_Y + COVER_CENTER_SIZE
-	discRadius = 85
+	discRadius = 84
 	labelSize  = 52
 	discTravel = 112
 )
