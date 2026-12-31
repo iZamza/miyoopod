@@ -15,34 +15,7 @@ RUN go run scripts/build-inject.go && \
 FROM test AS render
 COPY App/MiyooPod/assets/ui_font.ttf assets/
 RUN mkdir -p /frames && MIYOO_PREVIEWS=/frames CGO_CFLAGS="-I/usr/include/SDL2" \
-    go test -vet=off -count=1 -run '^TestSaverScenes SDL_config.h and headers from the same
-# distribution as the host test. Do not link against Debian's SDL.
-FROM debian:bookworm AS headers
-WORKDIR /tmp
-RUN dpkg --add-architecture armhf && apt-get update -qq && \
-    apt-get download libsdl2-dev:armhf libsdl2-mixer-dev:armhf && \
-    for file in *.deb; do dpkg-deb -x "$file" /sdl; done
-
-# Preserve the old ARM hard-float C runtime for OnionOS.
-FROM debian:bullseye AS cross
-RUN apt-get update -qq && apt-get install -y --no-install-recommends \
-    gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
-COPY --from=test /usr/local/go /usr/local/go
-COPY --from=test /go/pkg/mod /modules
-COPY --from=headers /sdl/usr/include/ /sdl/
-COPY --from=test /src /src
-COPY App/MiyooPod/libs/ /libs/
-WORKDIR /src
-ENV GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=arm-linux-gnueabihf-gcc \
-    GOMODCACHE=/modules GOPROXY=off \
-    CGO_CFLAGS="-I/sdl/SDL2 -I/sdl/arm-linux-gnueabihf" \
-    CGO_LDFLAGS="-L/libs -Wl,-rpath-link,/libs"
-RUN /usr/local/go/bin/go build -trimpath -ldflags="-s -w" -o /out/App/MiyooPod/MiyooPod src/*.go && \
-    arm-linux-gnueabihf-readelf -h /out/App/MiyooPod/MiyooPod | grep 'Machine:.*ARM'
-
-FROM scratch
-COPY --from=cross /out/ /
- src/*.go
+    go test -vet=off -count=1 -run '^TestSaverScenes$' src/*.go
 
 FROM scratch AS previews
 COPY --from=render /frames/ /
