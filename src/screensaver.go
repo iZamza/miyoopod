@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"math/rand/v2"
 	"time"
 
 	"github.com/fogleman/gg"
@@ -12,13 +13,30 @@ import (
 const (
 	driveScene = "Night Drive"
 	cabinScene = "Cozy Cabin"
+	lakeScene  = "Aurora Lake"
+	oderScene  = "Wrocław"
+	randomMode = "Random"
 	sceneH     = 192
 )
+
+var saverScenes = [...]struct {
+	name   string
+	accent string
+	draw   func(*pixelScene, float64)
+}{
+	{driveScene, "#ff799a", (*pixelScene).drive},
+	{cabinScene, "#ffb05e", (*pixelScene).cabin},
+	{lakeScene, "#56e4ce", (*pixelScene).aurora},
+	{oderScene, "#ffba76", (*pixelScene).oder},
+}
 
 // The main loop owns the animation. RunUI presents the separate buffer
 // under the same lock as the sleeve, leaving the underlying screen intact.
 type screenSaver struct {
-	scene         string
+	scene         string // saved preference, including Random
+	current       int    // actual scene on screen
+	pickedFor     *Track
+	order         []int
 	delay         int
 	visible       bool
 	preview       bool
@@ -31,7 +49,7 @@ type screenSaver struct {
 }
 
 func (s *screenSaver) configure(scene string, delay int) {
-	if scene != driveScene && scene != cabinScene {
+	if scene != randomMode && sceneIndex(scene) < 0 {
 		scene = ""
 	}
 	switch delay {
@@ -39,7 +57,56 @@ func (s *screenSaver) configure(scene string, delay int) {
 	default:
 		delay = 30
 	}
+	if scene != s.scene {
+		s.order, s.pickedFor = nil, nil
+	}
 	s.scene, s.delay = scene, delay
+}
+
+func sceneIndex(name string) int {
+	for i, scene := range saverScenes {
+		if scene.name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *screenSaver) cycleScene() {
+	next := sceneIndex(s.scene) + 1
+	switch {
+	case s.scene == randomMode:
+		s.configure("", s.delay)
+	case next == len(saverScenes):
+		s.configure(randomMode, s.delay)
+	default:
+		s.configure(saverScenes[next].name, s.delay)
+	}
+}
+
+// Deal a shuffled set of all scenes. At the boundary, swap out a repeat
+// with any of the other entries. This never changes the playback queue.
+func (s *screenSaver) selectScene(track *Track) {
+	if s.scene != randomMode {
+		s.current = max(0, sceneIndex(s.scene))
+		return
+	}
+	if track == nil {
+		return
+	}
+	last := s.pickedFor
+	if last == track || (last != nil && track.Path != "" && last.Path == track.Path) {
+		return
+	}
+	if len(s.order) == 0 {
+		s.order = rand.Perm(len(saverScenes))
+		if last != nil && s.order[0] == s.current && len(s.order) > 1 {
+			i := 1 + rand.IntN(len(s.order)-1)
+			s.order[0], s.order[i] = s.order[i], s.order[0]
+		}
+	}
+	s.current, s.order = s.order[0], s.order[1:]
+	s.pickedFor = track
 }
 
 func (app *MiyooPod) screenSaverMenu() *MenuItem {
@@ -59,14 +126,7 @@ func (app *MiyooPod) screenSaverMenu() *MenuItem {
 		}
 		return []*MenuItem{
 			{Label: "Scene: " + name, Action: func() {
-				switch s.scene {
-				case driveScene:
-					s.scene = cabinScene
-				case cabinScene:
-					s.scene = ""
-				default:
-					s.scene = driveScene
-				}
+				s.cycleScene()
 				changed()
 			}},
 			{Label: fmt.Sprintf("Start after: %d sec", s.delay), Action: func() {
@@ -102,7 +162,7 @@ func (app *MiyooPod) saverAllowed(now time.Time) bool {
 	}
 	return s.scene != "" && app.Playing != nil && app.Playing.Track != nil &&
 		app.Playing.State == StatePlaying && app.LastKey == NONE &&
-		now.Sub(app.LastActivityTime) >= time.Duration(s.delay)*time.Second
+		(s.visible || now.Sub(app.LastActivityTime) >= time.Duration(s.delay)*time.Second)
 }
 
 func (app *MiyooPod) dismissScreenSaver() bool {
@@ -126,7 +186,13 @@ func (app *MiyooPod) pollScreenSaver(now time.Time) {
 	if s.visible && now.Sub(s.last) < 95*time.Millisecond {
 		return
 	}
-	if !s.visible {
+	var track *Track
+	if app.Playing != nil {
+		track = app.Playing.Track
+	}
+	previous := s.current
+	s.selectScene(track)
+	if !s.visible || previous != s.current {
 		s.started = now
 	}
 	s.last = now
@@ -135,11 +201,7 @@ func (app *MiyooPod) pollScreenSaver(now time.Time) {
 		s.frame = image.NewRGBA(image.Rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT))
 	}
 	elapsed := now.Sub(s.started).Seconds()
-	if s.scene == cabinScene {
-		s.canvas.cabin(elapsed)
-	} else {
-		s.canvas.drive(elapsed)
-	}
+	saverScenes[s.current].draw(s.canvas, elapsed)
 	app.sleeve.mu.Lock()
 	s.canvas.expand(s.frame)
 	app.saverFooter()
@@ -167,10 +229,7 @@ func (app *MiyooPod) saverFooter() {
 			artist = track.Album
 		}
 	}
-	accent := "#ff799a"
-	if s.scene == cabinScene {
-		accent = "#ffb05e"
-	}
+	accent := saverScenes[s.current].accent
 	dc := gg.NewContextForRGBA(s.frame)
 	dc.SetHexColor("#101222")
 	dc.DrawRectangle(0, 384, 640, 96)
