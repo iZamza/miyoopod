@@ -8,11 +8,23 @@ This branch builds a replacement executable for MiyooPod 0.0.8 on OnionOS. The Z
 2. Open [Vinyl Sleeve builds](https://github.com/iZamza/miyoopod/actions/workflows/vinyl.yml). Sign in to GitHub and download **MiyooPod-Vinyl-Sleeve** from a successful run on `feat/vinyl-sleeve`.
 3. Extract the archive and replace only the executable at `/App/MiyooPod/MiyooPod`. Keep your existing launcher, assets, libraries and music. Eject the card safely.
 
-## Try it
+## Try Vinyl Sleeve
 
 - Start a track. The record slides out beneath the artwork. The label spins at 33⅓ RPM.
 - Press **A** to pause or resume. The label slows to a stop and spins up again.
 - Press **Y** in Now Playing to switch between Vinyl Sleeve and Classic. This choice lasts until you quit the app.
 - Try **L/R** to change tracks, a track without embedded art, and a lock/unlock cycle. Check for audio dropouts and overlap with the controls or progress bar.
+
+## Screensavers
+
+Open **Settings → Screensaver** and press **A** on a row to change it.
+
+- **Scene** cycles through Off (default), Night Drive and Cozy Cabin.
+- **Start after** cycles through 15, 30 (default), 60 and 120 seconds of inactivity. Both preferences are saved.
+- **Preview** starts immediately, even while paused. If the scene is Off, Preview shows Night Drive without enabling it.
+
+Automatic playback of the animation requires a playing track. It works in menus, Now Playing, the queue and lyrics. Press a face button or the D-pad once to return to the previous screen. The first press only wakes the display. The screen lock still takes priority. For a desk display, set **Settings → Auto Screen Lock** to **Off**. The animation runs inside MiyooPod only.
+
+## Rollback
 
 To roll back, quit and restore the original executable from your backup. The built-in updater can also replace this preview with a standard release.
