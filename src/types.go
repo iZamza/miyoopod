@@ -622,6 +622,7 @@ type MiyooPod struct {
 	// Now Playing screen cache (pre-rendered background)
 	NowPlayingBG *image.RGBA
 	sleeve       vinylSleeve
+	saver        screenSaver
 	NPCacheDirty bool
 
 	// Menu screen cache (pre-rendered frame for smooth navigation)
