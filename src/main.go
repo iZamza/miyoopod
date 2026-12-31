@@ -421,6 +421,19 @@ func (app *MiyooPod) handleKey(key Key) {
 	// Update last activity time for any key press
 	app.LastActivityTime = time.Now()
 
+	// While Random is showing, skip tracks without leaving the animation.
+	// Use the regular player controls, including L's restart behavior.
+	if app.saver.visible && app.saver.scene == randomMode && (key == L || key == R) &&
+		app.Playing != nil && app.Playing.State == StatePlaying && app.saverAllowed(app.LastActivityTime) {
+		if key == L {
+			app.prevTrack()
+		} else {
+			app.nextTrack()
+		}
+		app.drawCurrentScreen()
+		return
+	}
+
 	// Consume the wake key, including any armed D-pad repeat.
 	if app.dismissScreenSaver() {
 		app.LastKey = NONE
