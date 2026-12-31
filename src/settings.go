@@ -11,6 +11,8 @@ import (
 const SETTINGS_PATH = "/mnt/SDCARD/Media/Music/.miyoopod_settings.json"
 
 type Settings struct {
+	ScreenSaver           string `json:"screen_saver,omitempty"`
+	ScreenSaverDelay      int    `json:"screen_saver_delay,omitempty"`
 	InstallationID        string `json:"installation_id,omitempty"`
 	Theme                 string `json:"theme,omitempty"`
 	LocalLogsEnabled      bool   `json:"local_logs_enabled,omitempty"`
@@ -34,6 +36,8 @@ func (app *MiyooPod) loadSettings() error {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		return err
 	}
+
+	app.saver.configure(settings.ScreenSaver, settings.ScreenSaverDelay)
 
 	// Generate installation ID if it doesn't exist
 	if settings.InstallationID == "" {
@@ -134,6 +138,8 @@ func (app *MiyooPod) loadSettings() error {
 // saveSettings saves current theme and lock key preferences
 func (app *MiyooPod) saveSettings() error {
 	settings := Settings{
+		ScreenSaver:           app.saver.scene,
+		ScreenSaverDelay:      app.saver.delay,
 		InstallationID:        app.InstallationID,
 		Theme:                 app.CurrentTheme.Name,
 		LocalLogsEnabled:      app.LocalLogsEnabled,
