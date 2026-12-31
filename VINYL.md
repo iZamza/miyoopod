@@ -19,7 +19,9 @@ This branch builds a replacement executable for MiyooPod 0.0.8 on OnionOS. The Z
 
 Open **Settings → Screensaver** and press **A** on a row to change it.
 
-- **Scene** cycles through Off (default), Night Drive and Cozy Cabin.
+- **Scene** cycles through Off (default), Night Drive, Cozy Cabin, Aurora Lake, Wrocław and Random.
+- **Random** deals all four scenes in shuffled order and avoids consecutive repeats, even between sets. Each different audio file gets a new scene. Pausing, seeking or repeating the same file keeps the current one. This setting does not enable music shuffle.
+- While **Random** is visible during playback, tap **R** for the next track or **L** for the usual previous/restart action without closing the animation. After three seconds of playback, **L** restarts the current track. Press **B** to return to the player.
 - **Start after** cycles through 15, 30 (default), 60 and 120 seconds of inactivity. Both preferences are saved.
 - **Preview** starts immediately, even while paused. If the scene is Off, Preview shows Night Drive without enabling it.
 
