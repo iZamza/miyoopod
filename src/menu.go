@@ -266,6 +266,8 @@ func (app *MiyooPod) buildSettingsMenuItems(root *MenuScreen) []*MenuItem {
 		Submenu:    themesMenu,
 	})
 
+	items = append(items, app.screenSaverMenu())
+
 	// Font Size option
 	items = append(items, &MenuItem{
 		Label: "Font Size: " + fontSizeName(app.FontSize),
