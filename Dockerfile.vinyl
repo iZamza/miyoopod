@@ -3,33 +3,36 @@
 FROM golang:1.24-bookworm AS test
 WORKDIR /src
 RUN apt-get update -qq && apt-get install -y --no-install-recommends \
-    libsdl2-dev libsdl2-mixer-dev unzip
+    libsdl2-dev libsdl2-mixer-dev
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY scripts/build-inject.go scripts/
 COPY src/ src/
 RUN go run scripts/build-inject.go && \
     CGO_CFLAGS="-I/usr/include/SDL2" go test -vet=off -v src/*.go
-COPY releases/MiyooPod.zip .
-RUN unzip -q MiyooPod.zip 'MiyooPod/libs/*' && rm MiyooPod.zip
 
-# Use the handheld's actual SDL libraries and an older ARM hard-float libc.
-FROM debian:bullseye AS cross
+# Use the architecture-specific SDL_config.h and headers from the same
+# distribution as the host test. Do not link against Debian's SDL.
+FROM debian:bookworm AS headers
+WORKDIR /tmp
 RUN dpkg --add-architecture armhf && apt-get update -qq && \
-    apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf libc6-dev-armhf-cross && \
-    apt-get download libsdl2-dev:armhf && dpkg-deb -x libsdl2-dev*.deb /sdl
+    apt-get download libsdl2-dev:armhf libsdl2-mixer-dev:armhf && \
+    for file in *.deb; do dpkg-deb -x "$file" /sdl; done
+
+# Preserve the old ARM hard-float C runtime for OnionOS.
+FROM debian:bullseye AS cross
+RUN apt-get update -qq && apt-get install -y --no-install-recommends \
+    gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
 COPY --from=test /usr/local/go /usr/local/go
 COPY --from=test /go/pkg/mod /modules
-COPY --from=test /usr/include/SDL2/SDL_mixer.h /sdl/
+COPY --from=headers /sdl/usr/include/ /sdl/
 COPY --from=test /src /src
+COPY App/MiyooPod/libs/ /libs/
 WORKDIR /src
-RUN set -eu; for lib in SDL2 SDL2_mixer; do \
-    file=$(find /src/MiyooPod/libs -name "lib$lib*.so*" -size +10k | grep -E "/lib$lib[.-]" | head -1); \
-    test -n "$file"; ln -s "$file" "/sdl/lib$lib.so"; done
 ENV GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=1 CC=arm-linux-gnueabihf-gcc \
     GOMODCACHE=/modules GOPROXY=off \
-    CGO_CFLAGS="-I/sdl -I/sdl/usr/include/SDL2 -I/sdl/usr/include/arm-linux-gnueabihf" \
-    CGO_LDFLAGS="-L/sdl -Wl,-rpath-link,/src/MiyooPod/libs"
+    CGO_CFLAGS="-I/sdl/SDL2 -I/sdl/arm-linux-gnueabihf" \
+    CGO_LDFLAGS="-L/libs -Wl,-rpath-link,/libs"
 RUN /usr/local/go/bin/go build -trimpath -ldflags="-s -w" -o /out/App/MiyooPod/MiyooPod src/*.go && \
     arm-linux-gnueabihf-readelf -h /out/App/MiyooPod/MiyooPod | grep 'Machine:.*ARM'
 
